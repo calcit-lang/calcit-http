@@ -95,7 +95,7 @@
               -> $ Map Tag V
             -> FfiTask
             :generics V
-            :features :js-ffi
+            :open :host
         'serve-http-typed! $ %{} 'CodeEntry
           :doc "|Serve checked Request values and send Response values with the same native ABI and cancellation semantics as serve-http!."
           :code $ quote $ defn serve-http-typed! (options handler)
