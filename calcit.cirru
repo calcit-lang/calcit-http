@@ -63,11 +63,8 @@
           :code $ quote $ defn native-smoke ()
             let
                 value $ &call-dylib-edn (get-dylib-path |/dylibs/libcalcit_http) |smoke_ping
-              match (edn:from-dynamic value)
-                (:ok edn)
-                  match edn
-                    (:string text) text
-                    _ $ raise "|HTTP native smoke expected a String"
+              match (try-decode-map-as value String)
+                (:ok text) text
                 _ $ raise "|HTTP native smoke expected a String"
           :examples $ []
           :schema $ quote $ Fn (-> String)
@@ -133,7 +130,7 @@
               Some $ decode-map-as
                 {} (:port 4000) (:host |0.0.0.0) (:response-timeout-ms 30000)
                 Map Tag http.core/ServerOptionValue
-              fn (req) (on-request req)
+              , on-request
           :examples $ []
           :schema $ quote $ Fn (-> FfiTask)
         'main! $ %{} 'CodeEntry (:doc |)
