@@ -50,8 +50,12 @@
           :doc "|Normalize nullable native fields before the checked request conversion."
           :code $ quote $ defn decode-request (raw)
             let
-                length $ .and-then (get raw :body-length) nil->option
-                address $ .and-then (get raw :remote-addr) nil->option
+                length $ .and-then (get raw :body-length)
+                  fn (v)
+                    if (nil? v) None $ Some v
+                address $ .and-then (get raw :remote-addr)
+                  fn (v)
+                    if (nil? v) None $ Some v
                 normalized $ if (.none? length) (dissoc raw :body-length) raw
               decode-map-as
                 if (.none? address) (dissoc normalized :remote-addr) normalized
