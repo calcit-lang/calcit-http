@@ -57,7 +57,7 @@
                 if (.none? address) (dissoc normalized :remote-addr) normalized
                 , http.core/Request
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V) (-> Request) (:generics V)
+          :schema $ quote $ Fn (Map Tag V) (-> Request) (:generics V) (:open :decode)
         'native-smoke $ %{} 'CodeEntry
           :doc "|Internal native ABI smoke probe used by this module test entry. It loads the HTTP dylib and returns a stable token."
           :code $ quote $ defn native-smoke ()
