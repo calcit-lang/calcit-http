@@ -101,7 +101,7 @@
           :doc "|Serve checked Request values and send Response values with the same native ABI and cancellation semantics as serve-http!."
           :code $ quote $ defn serve-http-typed! (options handler)
             serve-http! options $ fn (raw)
-              hint-fn $ Fn (Map Tag Dynamic)
+              fn-type $ Fn (Map Tag Dynamic)
                 -> $ Map Tag ResponseWireValue
               let
                   response $ handler $ decode-request raw
