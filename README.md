@@ -38,7 +38,7 @@ The callback should return a response map with:
 let
     typed-server-task $ http.core/serve-http-typed! (Option :none)
       fn (request)
-        hint-fn $ Fn http.core/Request $ -> http.core/Response
+        fn-type $ Fn http.core/Request $ -> http.core/Response
         http.core/Response :code 200 :headers ({}) :body $ :path request
   typed-server-task.cancel-with! :shutdown
 ```
