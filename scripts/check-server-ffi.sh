@@ -28,11 +28,11 @@ let
         {} (:host |127.0.0.1) (:port 18082) (:response-timeout-ms 5000)
         Map Tag http.core/ServerOptionValue
       fn (request)
-        hint-fn $ Fn Request (-> Response)
+        fn-type $ Fn Request (-> Response)
         match (:path request)
           |/ffi-stop
             .map (deref task-ref) $ fn (server-task)
-              hint-fn $ Fn FfiTask (-> Unit)
+              fn-type $ Fn FfiTask (-> Unit)
               .cancel-with! server-task :smoke-complete
           |/ffi-post
             do
@@ -61,7 +61,7 @@ let
     task $ serve-http! (Option :none) $ fn (request)
       when (= (get request :path) (Option :some |/ffi-stop))
         .map (deref task-ref) $ fn (server-task)
-          hint-fn $ Fn FfiTask (-> Unit)
+          fn-type $ Fn FfiTask (-> Unit)
           .cancel-with! server-task :smoke-complete
       {} (:code 200) (:body |ffi-ok)
   reset! task-ref $ Option :some task
@@ -79,7 +79,7 @@ let
             response $ ffi:response response!
           response.resolve! $ {} (:code 200) (:body |ffi-ok)
         .map (deref task-ref) $ fn (server-task)
-          hint-fn $ Fn FfiTask (-> Unit)
+          fn-type $ Fn FfiTask (-> Unit)
           .cancel-with! server-task :smoke-complete
   reset! task-ref $ Option :some task
   , task'
