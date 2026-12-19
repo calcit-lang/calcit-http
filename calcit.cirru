@@ -78,6 +78,7 @@
             ffi:task $ &call-dylib-edn-fn (get-dylib-path |/dylibs/libcalcit_http) |serve_http
               .unwrap-or options $ {}
               fn (request response!)
+                fn-type $ Fn Dynamic NativeAsyncCapability $ -> Unit
                 let
                     response $ ffi:response response!
                   response.resolve! $ f $ decode-map-as request (Map Tag Dynamic)
