@@ -3,21 +3,16 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |http
   :entries $ {}
-    :default $ {} (:description |) (:init-fn 'http.test/main!) (:mode :native) (:reload-fn 'http.test/reload!) (:target :native)
-      :feature-policy $ {}
+    :default $ {} (:init-fn 'http.test/main!) (:mode :native) (:reload-fn 'http.test/reload!) (:target :native)
       :modules $ []
-      :type-slots $ {}
-    :server $ {} (:description |) (:init-fn 'http.test/demo-server!) (:mode :native) (:reload-fn 'http.test/reload!) (:target :native)
-      :feature-policy $ {}
+    :server $ {} (:init-fn 'http.test/demo-server!) (:mode :native) (:reload-fn 'http.test/reload!) (:target :native)
       :modules $ []
-      :type-slots $ {}
   :files $ {}
     'http.core $ %{} 'FileEntry
       :defs $ {}
         'HeaderName $ %{} 'CodeEntry
           :doc "|Response header names accepted by the native binding."
           :code $ quote $ defunion HeaderName Tag String
-          :examples $ []
           :schema $ quote UnionDef
         'Request $ %{} 'CodeEntry
           :doc "|Checked request fields produced by the native HTTP binding."
@@ -28,23 +23,19 @@
             :body-length $ Option Number
             :remote-addr $ Option String
             :body $ Option String
-          :examples $ []
           :schema $ quote StructDef
         'Response $ %{} 'CodeEntry
           :doc "|A typed response encoded to the existing native response map."
           :code $ quote $ defstruct Response (:code Number)
             :headers $ Map http.core/HeaderName String
             :body String
-          :examples $ []
           :schema $ quote StructDef
         'ResponseWireValue $ %{} 'CodeEntry
           :doc "|Values emitted to the native binding by the typed response adapter."
           :code $ quote $ defunion ResponseWireValue Number String (Map http.core/HeaderName String)
-          :examples $ []
           :schema $ quote UnionDef
-        'ServerOptionValue $ %{} 'CodeEntry (:doc |)
+        'ServerOptionValue $ %{} 'CodeEntry
           :code $ quote $ defunion ServerOptionValue Number String
-          :examples $ []
           :schema $ quote UnionDef
         'decode-request $ %{} 'CodeEntry
           :doc "|Normalize nullable native fields before the checked request conversion."
@@ -60,7 +51,6 @@
               decode-map-as
                 if (.none? address) (dissoc normalized :remote-addr) normalized
                 , http.core/Request
-          :examples $ []
           :schema $ quote $ Fn (Map Tag V) (-> Request) (:generics V) (:open :decode)
         'native-smoke $ %{} 'CodeEntry
           :doc "|Internal native ABI smoke probe used by this module test entry. It loads the HTTP dylib and returns a stable token."
@@ -70,7 +60,6 @@
               match (try-decode-map-as value String)
                 (:ok text) text
                 _ $ raise "|HTTP native smoke expected a String"
-          :examples $ []
           :schema $ quote $ Fn (-> String)
         'serve-http! $ %{} 'CodeEntry
           :doc "|Starts a cancellable native HTTP server. Pass Option :none for defaults or Option :some with a Tag-keyed configuration map. The request and response maps cross the native FFI boundary. Cancel the returned FfiTask with .cancel! or .cancel-with!."
@@ -112,27 +101,24 @@
                     :headers $ :headers response
                     :body $ :body response
                   Map Tag ResponseWireValue
-          :examples $ []
           :schema $ quote $ Fn
             Option $ Map Tag ServerOptionValue
             Fn Request $ -> Response
             -> FfiTask
             :features :js-ffi
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns http.core
-          :require
-            http.$meta :refer $ calcit-dirname
-            http.util :refer $ get-dylib-path
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns http.core $ :require
+          http.$meta :refer $ calcit-dirname
+          http.util :refer $ get-dylib-path
     'http.router $ %{} 'FileEntry
       :defs $ {}
-        'RouteMatch $ %{} 'CodeEntry (:doc |)
+        'RouteMatch $ %{} 'CodeEntry
           :code $ quote $ defstruct RouteMatch (:pattern String)
             :params $ Map String String
             :wildcard $ Option String
-          :examples $ []
           :schema $ quote StructDef
-        'ascii-lowercase $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn ascii-lowercase (s)
+        'ascii-lowercase $ %{} 'CodeEntry $ :code
+          quote $ defn ascii-lowercase (s)
             fn-type $ Fn String $ -> String
             let
                 total $ &str:count s
@@ -147,18 +133,15 @@
                       char-from-code $ &+ code 32
                       , ch
                   recur (&+ idx 1) (&str:concat acc out)
-          :examples $ []
-        'cors-headers $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn cors-headers (allow-origin allow-methods allow-headers)
+        'cors-headers $ %{} 'CodeEntry $ :code
+          quote $ defn cors-headers (allow-origin allow-methods allow-headers)
             fn-type $ Fn String String String $ -> (List HttpHeader)
             [] (HttpHeader :name |access-control-allow-origin :value allow-origin) (HttpHeader :name |access-control-allow-methods :value allow-methods) (HttpHeader :name |access-control-allow-headers :value allow-headers)
-          :examples $ []
-        'error-response $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn error-response (status message)
+        'error-response $ %{} 'CodeEntry $ :code
+          quote $ defn error-response (status message)
             fn-type $ Fn Number String $ -> HttpResponse
             text-response status message
-          :examples $ []
-        'get-header $ %{} 'CodeEntry (:doc |)
+        'get-header $ %{} 'CodeEntry
           :code $ quote $ defn get-header (headers name)
             fn-type $ Fn (List HttpHeader) String $ -> (Option String)
             let
@@ -174,7 +157,6 @@
                       , target
                     Some $ :value h
                     recur $ &+ idx 1
-          :examples $ []
           :tests $ [] $ %{} 'TestEntry (:name |case-insensitive-lookup-and-set)
             :code $ quote $ let
                 headers $ [] (HttpHeader :name |Content-Type :value |application/json) (HttpHeader :name |X-Request-Id :value |req-123)
@@ -185,13 +167,12 @@
               assert= (get-header updated |content-type) (Some |text/plain)
               assert= (get-header updated |cache-control) (Some |no-cache)
               assert= (&list:count updated) 3
-        'json-response $ %{} 'CodeEntry (:doc |)
+        'json-response $ %{} 'CodeEntry
           :code $ quote $ defn json-response (status body)
             fn-type $ Fn Number String $ -> HttpResponse
             let
                 headers $ [] $ HttpHeader :name |content-type :value "|application/json; charset=utf-8"
               HttpResponse :status status :headers headers :body $ HttpBody :text body
-          :examples $ []
           :tests $ [] $ %{} 'TestEntry (:name |builds-typed-responses-and-cors)
             :code $ quote $ let
                 txt $ text-response 200 |ok
@@ -211,7 +192,7 @@
                 Some |*
               assert= (:status err) 404
               assert= (:body err) (HttpBody :text "|Not Found")
-        'match-route $ %{} 'CodeEntry (:doc |)
+        'match-route $ %{} 'CodeEntry
           :code $ quote $ defn match-route (pattern raw-path)
             fn-type $ Fn String String $ -> (Option RouteMatch)
             let
@@ -249,7 +230,6 @@
                       (= pseg (&list:nth path-segs idx))
                         recur (&+ idx 1) params
                       true None
-          :examples $ []
           :tests $ [] $ %{} 'TestEntry (:name |path-params-and-wildcard)
             :code $ quote $ do
               match (match-route |/users/:id/posts/:post-id |/users/42/posts/hello%20world?draft=1)
@@ -272,8 +252,8 @@
                 Some $ RouteMatch :pattern |/ :params
                   assert-type ({}) (Map String String)
                   , :wildcard None
-        'set-header $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn set-header (headers name value)
+        'set-header $ %{} 'CodeEntry $ :code
+          quote $ defn set-header (headers name value)
             fn-type $ Fn (List HttpHeader) String String $ -> (List HttpHeader)
             let
                 target $ ascii-lowercase name
@@ -296,9 +276,8 @@
                         recur (&+ idx 1) acc true
                         recur (&+ idx 1) (append acc replacement) true
                       recur (&+ idx 1) (append acc h) replaced
-          :examples $ []
-        'split-path-segments $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn split-path-segments (raw-path)
+        'split-path-segments $ %{} 'CodeEntry $ :code
+          quote $ defn split-path-segments (raw-path)
             fn-type $ Fn String $ -> (List String)
             let
                 pq $ split-path-query raw-path
@@ -306,85 +285,73 @@
                 init-acc $ assert-type ([]) (List String)
               foldl parts init-acc $ fn (acc seg)
                 if (&str:empty? seg) acc $ append acc seg
-          :examples $ []
-        'text-response $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn text-response (status body)
+        'text-response $ %{} 'CodeEntry $ :code
+          quote $ defn text-response (status body)
             fn-type $ Fn Number String $ -> HttpResponse
             let
                 headers $ [] $ HttpHeader :name |content-type :value "|text/plain; charset=utf-8"
               HttpResponse :status status :headers headers :body $ HttpBody :text body
-          :examples $ []
-        'with-headers $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn with-headers (resp extra-headers)
+        'with-headers $ %{} 'CodeEntry $ :code
+          quote $ defn with-headers (resp extra-headers)
             fn-type $ Fn HttpResponse (List HttpHeader) (-> HttpResponse)
             let
                 merged $ foldl extra-headers (:headers resp)
                   fn (acc h)
                     set-header acc (:name h) (:value h)
               HttpResponse :status (:status resp) :headers merged :body $ :body resp
-          :examples $ []
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns http.router
-          :require $ http.url :refer $ split-path-query percent-decode
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns http.router $ :require
+          http.url :refer $ split-path-query percent-decode
     'http.test $ %{} 'FileEntry
       :defs $ {}
-        'EchoResponseValue $ %{} 'CodeEntry (:doc |)
+        'EchoResponseValue $ %{} 'CodeEntry
           :code $ quote $ defunion EchoResponseValue Tag Number String (Map Tag String)
-          :examples $ []
           :schema $ quote UnionDef
-        'demo-server! $ %{} 'CodeEntry (:doc |)
+        'demo-server! $ %{} 'CodeEntry
           :code $ quote $ defn demo-server! ()
             serve-http!
               Some $ decode-map-as
                 {} (:port 4000) (:host |0.0.0.0) (:response-timeout-ms 30000)
                 Map Tag http.core/ServerOptionValue
               , on-request
-          :examples $ []
           :schema $ quote $ Fn (-> FfiTask)
-        'main! $ %{} 'CodeEntry (:doc |)
+        'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! () (run-tests)
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'mid-call $ %{} 'CodeEntry (:doc |)
+        'mid-call $ %{} 'CodeEntry
           :code $ quote $ defn mid-call () (println "|Calling internal function") &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'on-request $ %{} 'CodeEntry (:doc |)
+        'on-request $ %{} 'CodeEntry
           :code $ quote $ defn on-request (req) (; println "|Handling request:" req) (; mid-call)
             assert-type
               {} (:status :ok) (:code 200)
                 :headers $ {} $ :content-type |application/json
                 :body $ format-cirru-edn req
               Map Tag EchoResponseValue
-          :examples $ []
           :schema $ quote $ Fn (Map Tag V)
             -> $ Map Tag EchoResponseValue
             :generics V
             :features :js-ffi
-        'reload! $ %{} 'CodeEntry (:doc |)
+        'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! () (println |Reload) &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-        'run-tests $ %{} 'CodeEntry (:doc |)
+        'run-tests $ %{} 'CodeEntry
           :code $ quote $ defn run-tests () (println "|%%%% test for lib") (println calcit-filename calcit-dirname)
             assert |native-smoke-must-match $ = |calcit-http-native-ok $ native-smoke
             println "|No tests..."
             , &unit
-          :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns http.test
-          :require
-            http.core :refer $ serve-http! native-smoke
-            http.$meta :refer $ calcit-dirname calcit-filename
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns http.test $ :require
+          http.core :refer $ serve-http! native-smoke
+          http.$meta :refer $ calcit-dirname calcit-filename
     'http.url $ %{} 'FileEntry
       :defs $ {}
-        'PathQuery $ %{} 'CodeEntry (:doc |)
+        'PathQuery $ %{} 'CodeEntry
           :code $ quote $ defstruct PathQuery (:path String) (:query String)
-          :examples $ []
           :schema $ quote StructDef
-        'encode-byte $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn encode-byte (b)
+        'encode-byte $ %{} 'CodeEntry $ :code
+          quote $ defn encode-byte (b)
             fn-type $ Fn Number $ -> String
             let
                 hi $ bit-and (bit-shr b 4) 15
@@ -392,9 +359,8 @@
               &str:concat
                 &str:concat |% $ hex-nibble hi
                 hex-nibble lo
-          :examples $ []
-        'encode-query $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn encode-query (params)
+        'encode-query $ %{} 'CodeEntry $ :code
+          quote $ defn encode-query (params)
             fn-type $ Fn (Map String String) (-> String)
             let
                 entries $ map-entries params
@@ -405,9 +371,8 @@
                       v $ percent-encode $ :value entry
                     append acc $ &str:concat (&str:concat k |=) v
               join-string parts |&
-          :examples $ []
-        'hex-digit-value $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn hex-digit-value (ch)
+        'hex-digit-value $ %{} 'CodeEntry $ :code
+          quote $ defn hex-digit-value (ch)
             fn-type $ Fn String $ -> (Option Number)
             let
                 code $ get-char-code ch
@@ -419,16 +384,14 @@
                 (and (>= code 97) (<= code 102))
                   Some $ &- code 87
                 true None
-          :examples $ []
-        'hex-nibble $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn hex-nibble (n)
+        'hex-nibble $ %{} 'CodeEntry $ :code
+          quote $ defn hex-nibble (n)
             fn-type $ Fn Number $ -> String
             let
                 digits |0123456789ABCDEF
               &str:slice digits n $ &+ n 1
-          :examples $ []
-        'is-unreserved-code? $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn is-unreserved-code? (code)
+        'is-unreserved-code? $ %{} 'CodeEntry $ :code
+          quote $ defn is-unreserved-code? (code)
             fn-type $ Fn Number $ -> Bool
             cond
                 and (>= code 65) (<= code 90)
@@ -442,9 +405,8 @@
               (= code 46) true
               (= code 126) true
               true false
-          :examples $ []
-        'parse-percent-byte $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn parse-percent-byte (s idx total)
+        'parse-percent-byte $ %{} 'CodeEntry $ :code
+          quote $ defn parse-percent-byte (s idx total)
             fn-type $ Fn String Number Number $ -> (Option Number)
             if
               < (&+ idx 2) total
@@ -464,8 +426,7 @@
                     (:none) None
                 , None
               , None
-          :examples $ []
-        'parse-query $ %{} 'CodeEntry (:doc |)
+        'parse-query $ %{} 'CodeEntry
           :code $ quote $ defn parse-query (qs)
             fn-type $ Fn String $ -> (Map String String)
             let
@@ -484,7 +445,6 @@
                         assoc acc k v
                     (:none)
                       assoc acc (percent-decode part) |
-          :examples $ []
           :tests $ [] $ %{} 'TestEntry (:name |parses-and-encodes-query)
             :code $ quote $ let
                 parsed $ parse-query |?q=hello+world&tag=a%2Fb&empty
@@ -493,7 +453,7 @@
               assert= encoded |name=Ada%20Lovelace
               assert= (parse-query encoded)
                 {} $ |name "|Ada Lovelace"
-        'percent-decode $ %{} 'CodeEntry (:doc |)
+        'percent-decode $ %{} 'CodeEntry
           :code $ quote $ defn percent-decode (s)
             fn-type $ Fn String $ -> String
             let
@@ -573,14 +533,13 @@
                                   recur (&+ idx 1) (&str:concat acc ch)
                             true $ recur (&+ idx 1) (&str:concat acc ch)
                     true $ recur (&+ idx 1) (&str:concat acc ch)
-          :examples $ []
           :tests $ [] $ %{} 'TestEntry (:name |decodes-ascii-plus-and-utf8)
             :code $ quote $ do
               assert= (percent-decode |hello+world%21) "|hello world!"
               assert= (percent-decode |a%2Fb%3Dc) |a/b=c
               assert= (percent-decode |%E4%B8%AD%E6%96%87) "|中文"
-        'percent-encode $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn percent-encode (s)
+        'percent-encode $ %{} 'CodeEntry $ :code
+          quote $ defn percent-encode (s)
             fn-type $ Fn String $ -> String
             let
                 total $ &str:count s
@@ -616,8 +575,7 @@
                           &str:concat (encode-byte b1) (encode-byte b2)
                           &str:concat (encode-byte b3) (encode-byte b4)
                   recur (&+ idx 1) (&str:concat acc encoded)
-          :examples $ []
-        'split-path-query $ %{} 'CodeEntry (:doc |)
+        'split-path-query $ %{} 'CodeEntry
           :code $ quote $ defn split-path-query (raw-url)
             fn-type $ Fn String $ -> PathQuery
             let
@@ -628,33 +586,29 @@
                 (:some pair)
                   PathQuery :path (&list:nth pair 0) :query $ &list:nth pair 1
                 (:none) (PathQuery :path without-hash :query |)
-          :examples $ []
           :tests $ [] $ %{} 'TestEntry (:name |splits-path-query-and-fragment)
             :code $ quote $ do
               assert= (split-path-query |/users?page=2&sort=asc) (PathQuery :path |/users :query |page=2&sort=asc)
               assert= (split-path-query |/users?q=1#top) (PathQuery :path |/users :query |q=1)
               assert= (split-path-query |/health) (PathQuery :path |/health :query |)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns http.url
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns http.url
     'http.util $ %{} 'FileEntry
       :defs $ {}
-        'get-dylib-ext $ %{} 'CodeEntry (:doc |)
+        'get-dylib-ext $ %{} 'CodeEntry
           :code $ quote $ defmacro get-dylib-ext ()
             match (&get-os) (:macos |.dylib) (:windows |.dll) (_ |.so)
-          :examples $ []
           :schema $ quote $ Macro
             -> $ Expr String
             :capabilities :platform-read
-        'get-dylib-path $ %{} 'CodeEntry (:doc |)
+        'get-dylib-path $ %{} 'CodeEntry
           :code $ quote $ defn get-dylib-path (p)
             str (or-current-path calcit-dirname) p $ get-dylib-ext
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
-        'or-current-path $ %{} 'CodeEntry (:doc |)
+        'or-current-path $ %{} 'CodeEntry
           :code $ quote $ defn or-current-path (p)
             if (blank? p) |. p
-          :examples $ []
           :schema $ quote $ Fn String (-> String)
-      :ns $ %{} 'NsEntry (:doc |)
-        :code $ quote $ ns http.util
-          :require $ http.$meta :refer $ calcit-dirname calcit-filename
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns http.util $ :require
+          http.$meta :refer $ calcit-dirname calcit-filename
