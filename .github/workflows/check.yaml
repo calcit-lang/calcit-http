@@ -31,10 +31,13 @@ jobs:
           caps verify --toolchain
           calcit calcit.cirru edit format
           git diff --exit-code --quiet -- calcit.cirru
-          calcit calcit.cirru --check-only --all-defs
+          calcit calcit.cirru --check-only --all-defs --include-tests
+          calcit calcit.cirru --check-only --ns http.url --ns http.router --static-core
+          calcit calcit.cirru test --ns http.url --backend native,js,wasm --require-match
+          calcit calcit.cirru test --ns http.router --backend native,js,wasm --require-match
           calcit calcit.cirru --entry server --check-only
           calcit calcit.cirru fix --workflow strict --verify --format json | jq -e 'if .data.workflow.status == "passed" and .diagnostics == [] then true else ., false end'
-          calcit calcit.cirru --check-only --ns 'http.$meta' --ns http.core --ns http.test --ns http.util --summary-only --format json
+          calcit calcit.cirru --check-only --ns 'http.$meta' --ns http.core --ns http.router --ns http.test --ns http.url --ns http.util --summary-only --format json
           calcit calcit.cirru docs format-md README.md --check
           calcit calcit.cirru docs check-md README.md --failures-only
 
