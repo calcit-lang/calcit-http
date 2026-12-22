@@ -1,8 +1,8 @@
 ## HTTP server binding for Calcit
 
-> Rust HTTP library for Calcit runtime.
+> Rust HTTP library for Calcit runtime and portable Static Core HTTP URL/routing helpers (`http.url`, `http.router`) for WASI `--world http` and Native servers.
 
-使用者注意：正式版 **0.4.21** 配对 Calcit **0.66.0**，正式版 **0.4.20** 配对 Calcit **0.66.0-rc.1**，正式版 **0.4.19** 配对 Calcit **0.65.0-rc.1**，正式版 **0.4.18** 配对 Calcit **0.64.0**，正式版 **0.4.17** 配对 Calcit **0.63.0**，正式版 **0.4.16** 配对 Calcit **0.62.0**，**0.4.15** 配对预发布 Calcit **0.62.0-alpha.4**，正式版 **0.4.14** 配对 Calcit **0.61.0**，正式版 **0.4.13** 配对 Calcit **0.60.1**，**0.4.12** 配对 Calcit **0.58.2**，**0.4.11** 配对 Calcit **0.58.1**，正式版 **0.4.10** 配对 Calcit **0.58.0**，**0.4.9** 配对 Calcit **0.57.0**，**0.4.8** 配对 Calcit **0.53.0**，**0.4.7** 配对 Calcit **0.52.0**，**0.4.6** 配对 Calcit **0.49.0**，**0.4.5** 配对 Calcit **0.47.1**，**0.4.4** 配对 Calcit **0.46.0**；**0.4.3** 配对 Calcit **0.45.1**。需要具名请求和响应时可使用 `serve-http-typed!`。已有的 `serve-http!` Map 回调仍可直接使用，回调可以保留自己声明的响应值类型。两者都用 `Option :none` 选择默认配置，或用 `Option :some` 包装配置 Map。升级时须重新构建目标架构动态库并重启原生进程。使用 Calcit 0.37.0 的项目可继续锁定 **0.4.0**。
+使用者注意：当前源码面向 Calcit **0.74.4**（`deps.cirru` 声明），新增 100% 纯 Static Core 的 `http.url` 与 `http.router` 命名空间，可直接用于 `calcit wasi --world http` 微服务以及原生 `calcit-http` 服务。历史正式版 **0.4.21** 配对 Calcit **0.66.0**，正式版 **0.4.20** 配对 Calcit **0.66.0-rc.1**，正式版 **0.4.19** 配对 Calcit **0.65.0-rc.1**，正式版 **0.4.18** 配对 Calcit **0.64.0**，正式版 **0.4.17** 配对 Calcit **0.63.0**，正式版 **0.4.16** 配对 Calcit **0.62.0**，**0.4.15** 配对预发布 Calcit **0.62.0-alpha.4**，正式版 **0.4.14** 配对 Calcit **0.61.0**，正式版 **0.4.13** 配对 Calcit **0.60.1**，**0.4.12** 配对 Calcit **0.58.2**，**0.4.11** 配对 Calcit **0.58.1**，正式版 **0.4.10** 配对 Calcit **0.58.0**，**0.4.9** 配对 Calcit **0.57.0**，**0.4.8** 配对 Calcit **0.53.0**，**0.4.7** 配对 Calcit **0.52.0**，**0.4.6** 配对 Calcit **0.49.0**，**0.4.5** 配对 Calcit **0.47.1**，**0.4.4** 配对 Calcit **0.46.0**；**0.4.3** 配对 Calcit **0.45.1**。需要具名请求和响应时可使用 `serve-http-typed!`。已有的 `serve-http!` Map 回调仍可直接使用，回调可以保留自己声明的响应值类型。两者都用 `Option :none` 选择默认配置，或用 `Option :some` 包装配置 Map。升级时须重新构建目标架构动态库并重启原生进程。使用 Calcit 0.37.0 的项目可继续锁定 **0.4.0**。
 
 Calcit 0.44.0 对应模块版本 **0.4.2**；Calcit 0.41.0 用户继续使用 **0.4.1**。
 
@@ -54,6 +54,30 @@ Maintainers can run `bash scripts/check-server-ffi.sh` after copying the release
 dylib into `dylibs/`. The smoke performs a real request, resolves it, cancels
 the returned task capability, and requires the Calcit host to exit cleanly.
 
+### Portable WASI `--world http` & Static Core Routing (`http.url`, `http.router`)
+
+`http.url` and `http.router` are 100% pure Static Core namespaces with zero native dylib dependencies. They work identically on Native, JS, and WASM/WASI (`calcit wasi --world http`), and construct core `HttpResponse` / `HttpHeader` / `HttpBody` values directly:
+
+- `http.url`: `split-path-query`, `parse-query`, `encode-query`, `percent-decode`, `percent-encode`
+- `http.router`: `match-route` (supports `/users/:id/posts/:post-id` and trailing `*wildcard` segments), `get-header`, `set-header`, `text-response`, `json-response`, `error-response`, `cors-headers`, `with-headers`
+
+```cirru
+ns app.wasi-handler $ :require
+  http.router :refer $ match-route json-response error-response cors-headers with-headers
+  http.url :refer $ split-path-query parse-query
+
+defn handle-request (req)
+  fn-type $ Fn HttpRequest $ -> HttpResponse
+  let
+      pq $ split-path-query $ :path req
+      query $ parse-query $ :query pq
+    match
+      match-route |/users/:id $ :path pq
+      (:some m)
+        with-headers (json-response 200 "|{\"ok\":true}") (cors-headers |* "|GET, OPTIONS" |content-type)
+      (:none) (error-response 404 "|Not Found")
+```
+
 ### 共享 FFI 基础层 / Shared FFI foundation
 
 本模块使用 [`calcit_native_ffi`](https://github.com/calcit-lang/calcit-native-ffi)
@@ -70,7 +94,7 @@ HTTP request `emit` 在等待 host queue 时会检查 server cancel，最长 10m
 持续 `QUEUE_FULL` 默认 5 秒后失败。取消或失败后的 terminal 事件仍独立发布，
 由 host exactly-once reject/release 已打开的 response capabilities。
 
-当前源码要求 deps.cirru 声明的 Calcit `0.66.0`；取消时会清理已排队的 request
+当前源码要求 deps.cirru 声明的 Calcit `0.74.4`；取消时会清理已排队的 request
 事件，同时保留 server terminal 事件。
 
 HTTP request `emit` observes server cancellation while waiting for host queue
@@ -78,7 +102,7 @@ capacity, with at most 10ms between checks; persistent `QUEUE_FULL` fails after
 the default five-second deadline. Terminal publication remains independent so
 the host can reject and release opened response capabilities exactly once.
 
-Current source requires Calcit `0.66.0` as declared in deps.cirru.
+Current source requires Calcit `0.74.4` as declared in deps.cirru.
 Cancellation purges queued request events without discarding the server's
 terminal event. The native ABI and request/response wire format remain unchanged.
 
