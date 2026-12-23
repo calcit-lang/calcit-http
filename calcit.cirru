@@ -110,6 +110,508 @@
         quote $ ns http.core $ :require
           http.$meta :refer $ calcit-dirname
           http.util :refer $ get-dylib-path
+    'http.message $ %{} 'FileEntry
+      :defs $ {}
+        'Route $ %{} 'CodeEntry
+          :doc "|Typed HTTP route entry binding an HttpMethod, path pattern, and RouteContext handler."
+          :code $ quote $ defstruct Route (:method HttpMethod) (:pattern String)
+            :handler $ Fn RouteContext $ -> HttpResponse
+          :schema $ quote StructDef
+        'RouteContext $ %{} 'CodeEntry
+          :doc "|Parsed request context passed to matched HTTP route handlers."
+          :code $ quote $ defstruct RouteContext (:request HttpRequest) (:match RouteMatch) (:path String)
+            :query $ Map String String
+            :headers $ Map String String
+          :schema $ quote StructDef
+        'bad-request $ %{} 'CodeEntry
+          :doc "|Build a 400 Bad Request plain-text HttpResponse."
+          :code $ quote $ defn bad-request (message)
+            fn-type $ Fn String $ -> HttpResponse
+            error-response 400 message
+          :schema $ quote $ Fn String (-> HttpResponse)
+        'body->edn $ %{} 'CodeEntry
+          :doc "|Decode an HttpBody as Cirru EDN into Result<EdnValue, String>."
+          :code $ quote $ defn body->edn (body)
+            fn-type $ Fn HttpBody $ -> (Result EdnValue String)
+            match body
+              (:empty) (Result :err "|empty request body")
+              (:text s) (edn:parse s)
+              (:bytes _) (Result :err "|binary body cannot be decoded as EDN")
+          :schema $ quote $ Fn HttpBody
+            -> $ Result EdnValue String
+          :tests $ [] $ %{} 'TestEntry (:name |decodes-edn-body-and-handles-errors)
+            :code $ quote $ do
+              match
+                body->edn $ HttpBody :text "|{} (:ok true) (:count 3)"
+                (:ok val)
+                  assert= val $ EdnValue :map $ {}
+                      EdnValue :tag |ok
+                      EdnValue :bool true
+                    (EdnValue :tag |count) (EdnValue :number 3)
+                (:err msg) (raise msg)
+              match
+                body->edn $ HttpBody :empty
+                (:ok _) (raise "|expected error for empty EDN body")
+                (:err msg) (assert= msg "|empty request body")
+              match
+                body->edn $ HttpBody :text "|("
+                (:ok _) (raise "|expected error for invalid EDN body")
+                (:err msg)
+                  assert=
+                    > (&str:count msg) 0
+                    , true
+        'body->json $ %{} 'CodeEntry
+          :doc "|Decode an HttpBody as RFC 8259 JSON into Result<JsonValue, String>."
+          :code $ quote $ defn body->json (body)
+            fn-type $ Fn HttpBody $ -> (Result JsonValue String)
+            match body
+              (:empty) (Result :err "|empty request body")
+              (:text s) (json:parse s)
+              (:bytes _) (Result :err "|binary body cannot be decoded as JSON")
+          :schema $ quote $ Fn HttpBody
+            -> $ Result JsonValue String
+          :tests $ [] $ %{} 'TestEntry (:name |decodes-json-body-and-handles-errors)
+            :code $ quote $ do
+              match
+                body->json $ HttpBody :text "|{\"ok\":true,\"count\":2}"
+                (:ok val)
+                  assert= val $ JsonValue :object $ {}
+                    |ok $ JsonValue :bool true
+                    |count $ JsonValue :number 2
+                (:err msg) (raise msg)
+              match
+                body->json $ HttpBody :empty
+                (:ok _) (raise "|expected error for empty JSON body")
+                (:err msg) (assert= msg "|empty request body")
+              match
+                body->json $ HttpBody :text "|{bad json"
+                (:ok _) (raise "|expected error for invalid JSON body")
+                (:err msg)
+                  assert=
+                    > (&str:count msg) 0
+                    , true
+        'body->text $ %{} 'CodeEntry
+          :doc "|Extract UTF-8 text from an HttpBody into Result<String, String>."
+          :code $ quote $ defn body->text (body)
+            fn-type $ Fn HttpBody $ -> (Result String String)
+            match body
+              (:empty) (Result :ok |)
+              (:text s) (Result :ok s)
+              (:bytes _) (Result :err "|binary body cannot be decoded as UTF-8 text")
+          :schema $ quote $ Fn HttpBody
+            -> $ Result String String
+          :tests $ [] $ %{} 'TestEntry (:name |decodes-text-and-empty-body)
+            :code $ quote $ do
+              assert=
+                body->text $ HttpBody :empty
+                Result :ok |
+              assert=
+                body->text $ HttpBody :text |hello
+                Result :ok |hello
+        'created-json $ %{} 'CodeEntry
+          :doc "|Build a 201 Created JSON HttpResponse from a JsonValue."
+          :code $ quote $ defn created-json (value)
+            fn-type $ Fn JsonValue $ -> HttpResponse
+            json-response 201 $ json:stringify value
+          :schema $ quote $ Fn JsonValue (-> HttpResponse)
+        'dispatch-route $ %{} 'CodeEntry
+          :doc "|Match an HttpRequest against typed routes and invoke the first matching handler, returning Option<HttpResponse>."
+          :code $ quote $ defn dispatch-route (routes req)
+            fn-type $ Fn (List Route) HttpRequest $ -> (Option HttpResponse)
+            let
+                pq $ split-path-query $ :path req
+                req-path $ :path pq
+                query $ parse-query $ :query pq
+                headers $ headers->map $ :headers req
+                total $ &list:count routes
+              loop
+                  idx 0
+                if (>= idx total) None $ let
+                    route $ &list:nth routes idx
+                  if
+                    method=? (:method route) (:method req)
+                    match
+                      match-route (:pattern route) req-path
+                      (:some m)
+                        let
+                            ctx $ RouteContext :request req :match m :path req-path :query query :headers headers
+                            handler $ :handler route
+                          Some $ handler ctx
+                      (:none)
+                        recur $ &+ idx 1
+                    recur $ &+ idx 1
+          :schema $ quote $ Fn (List Route) HttpRequest
+            -> $ Option HttpResponse
+          :tests $ [] $ %{} 'TestEntry (:name |dispatches-first-matching-route-or-none)
+            :code $ quote $ let
+                routes $ [] $ Route :method (HttpMethod :get) :pattern |/users/:id :handler
+                  fn (ctx)
+                    fn-type $ Fn RouteContext $ -> HttpResponse
+                    let
+                        uid $ match
+                          get
+                            :params $ :match ctx
+                            , |id
+                          (:some v) v
+                          (:none) |missing
+                        lang $ match
+                          get (:query ctx) |lang
+                          (:some v) v
+                          (:none) |en
+                        req-id $ match
+                          header-get (:headers ctx) |X-Request-Id
+                          (:some v) v
+                          (:none) |none
+                      ok-text $ str uid |: lang |: req-id
+                req-headers $ [] $ HttpHeader :name |X-Request-Id :value |r-9
+                empty-headers $ assert-type ([]) (List HttpHeader)
+                req $ HttpRequest :method (HttpMethod :get) :path |/users/42?lang=zh :headers req-headers :body $ HttpBody :empty
+                miss $ HttpRequest :method (HttpMethod :post) :path |/users/42 :headers empty-headers :body $ HttpBody :empty
+              match (dispatch-route routes req)
+                (:some resp)
+                  do
+                    assert= (:status resp) 200
+                    assert= (:body resp) (HttpBody :text |42:zh:r-9)
+                (:none) (raise "|expected route dispatch match")
+              assert= (dispatch-route routes miss) None
+        'edn-response $ %{} 'CodeEntry
+          :doc "|Build an HttpResponse with application/edn content-type and raw EDN text body."
+          :code $ quote $ defn edn-response (status body)
+            fn-type $ Fn Number String $ -> HttpResponse
+            let
+                headers $ [] $ HttpHeader :name |content-type :value "|application/edn; charset=utf-8"
+              HttpResponse :status status :headers headers :body $ HttpBody :text body
+          :schema $ quote $ Fn Number String (-> HttpResponse)
+        'handle-routes $ %{} 'CodeEntry
+          :doc "|Dispatch an HttpRequest against typed routes with automatic 405 Method Not Allowed and 404 Not Found responses."
+          :code $ quote $ defn handle-routes (routes req)
+            fn-type $ Fn (List Route) HttpRequest $ -> HttpResponse
+            let
+                pq $ split-path-query $ :path req
+                req-path $ :path pq
+                query $ parse-query $ :query pq
+                headers $ headers->map $ :headers req
+                total $ &list:count routes
+                init-allowed $ assert-type ([]) (List String)
+              loop
+                  idx 0
+                  allowed init-allowed
+                if (>= idx total)
+                  if (&list:empty? allowed) (not-found "|Not Found") (method-not-allowed allowed)
+                  let
+                      route $ &list:nth routes idx
+                    match
+                      match-route (:pattern route) req-path
+                      (:some m)
+                        if
+                          method=? (:method route) (:method req)
+                          let
+                              ctx $ RouteContext :request req :match m :path req-path :query query :headers headers
+                              handler $ :handler route
+                            handler ctx
+                          let
+                              mname $ method->string $ :method route
+                              next-allowed $ if (includes? allowed mname) allowed $ append allowed mname
+                            recur (&+ idx 1) next-allowed
+                      (:none)
+                        recur (&+ idx 1) allowed
+          :schema $ quote $ Fn (List Route) HttpRequest (-> HttpResponse)
+          :tests $ [] $ %{} 'TestEntry (:name |handles-match-405-and-404)
+            :code $ quote $ let
+                routes $ []
+                  Route :method (HttpMethod :get) :pattern |/items/:id :handler $ fn (ctx)
+                    fn-type $ Fn RouteContext $ -> HttpResponse
+                    let
+                        id $ match
+                          get
+                            :params $ :match ctx
+                            , |id
+                          (:some v) v
+                          (:none) |
+                      ok-json $ JsonValue :object $ {}
+                        |id $ JsonValue :string id
+                  Route :method (HttpMethod :post) :pattern |/items/:id :handler $ fn (ctx)
+                    fn-type $ Fn RouteContext $ -> HttpResponse
+                    match
+                      body->json $ :body $ :request ctx
+                      (:ok payload) (created-json payload)
+                      (:err msg) (bad-request msg)
+                  Route :method (HttpMethod :get) :pattern |/items/:id :handler $ fn (ctx)
+                    fn-type $ Fn RouteContext $ -> HttpResponse
+                    ok-text |duplicate-ignored
+                empty-headers $ assert-type ([]) (List HttpHeader)
+                get-resp $ handle-routes routes $ HttpRequest :method (HttpMethod :get) :path |/items/7 :headers empty-headers :body (HttpBody :empty)
+                post-resp $ handle-routes routes $ HttpRequest :method (HttpMethod :post) :path |/items/7 :headers empty-headers :body (HttpBody :text "|{\"saved\":true}")
+                bad-post-resp $ handle-routes routes $ HttpRequest :method (HttpMethod :post) :path |/items/7 :headers empty-headers :body (HttpBody :empty)
+                mna-resp $ handle-routes routes $ HttpRequest :method (HttpMethod :delete) :path |/items/7 :headers empty-headers :body (HttpBody :empty)
+                nf-resp $ handle-routes routes $ HttpRequest :method (HttpMethod :get) :path |/missing :headers empty-headers :body (HttpBody :empty)
+              assert= (:status get-resp) 200
+              assert= (:body get-resp) (HttpBody :text "|{\"id\":\"7\"}")
+              assert= (:status post-resp) 201
+              assert= (:body post-resp) (HttpBody :text "|{\"saved\":true}")
+              assert= (:status bad-post-resp) 400
+              assert= (:status mna-resp) 405
+              assert=
+                header-get
+                  headers->map $ :headers mna-resp
+                  , |allow
+                Some "|GET, POST"
+              assert= (:status nf-resp) 404
+              assert= (:body nf-resp) (HttpBody :text "|Not Found")
+        'header-get $ %{} 'CodeEntry
+          :doc "|Look up a header value case-insensitively in Map<String, String>."
+          :code $ quote $ defn header-get (headers name)
+            fn-type $ Fn (Map String String) String $ -> (Option String)
+            let
+                target $ ascii-lowercase name
+                init $ assert-type None $ Option String
+              &map:fold-kv headers init $ fn (acc k v)
+                fn-type $ Fn (Option String) String String $ -> (Option String)
+                match acc
+                  (:some _) acc
+                  (:none)
+                    if
+                      = (ascii-lowercase k) target
+                      Some v
+                      , None
+          :schema $ quote $ Fn (Map String String) String
+            -> $ Option String
+          :tests $ [] $ %{} 'TestEntry (:name |case-insensitive-map-header-ops)
+            :code $ quote $ let
+                base $ {} (|Content-Type |application/json) (|X-Request-Id |req-1)
+                updated $ header-set base |CONTENT-TYPE |text/plain
+                removed $ header-remove updated |x-request-id
+                merged $ headers-merge base $ {} (|content-type |application/edn) (|Cache-Control |no-cache)
+              assert= (header-get base |content-type) (Some |application/json)
+              assert= (header-has? base |X-REQUEST-ID) true
+              assert= (header-has? base |authorization) false
+              assert= (header-get updated |content-type) (Some |text/plain)
+              assert= (&map:count updated) 2
+              assert= (header-has? removed |x-request-id) false
+              assert= (&map:count removed) 1
+              assert= (header-get merged |content-type) (Some |application/edn)
+              assert= (header-get merged |x-request-id) (Some |req-1)
+              assert= (header-get merged |cache-control) (Some |no-cache)
+              assert= (&map:count merged) 3
+        'header-has? $ %{} 'CodeEntry
+          :doc "|Return true if a header exists case-insensitively in Map<String, String>."
+          :code $ quote $ defn header-has? (headers name)
+            fn-type $ Fn (Map String String) String $ -> Bool
+            match (header-get headers name)
+              (:some _) true
+              (:none) false
+          :schema $ quote $ Fn (Map String String) String (-> Bool)
+        'header-remove $ %{} 'CodeEntry
+          :doc "|Remove any header matching name case-insensitively from Map<String, String>."
+          :code $ quote $ defn header-remove (headers name)
+            fn-type $ Fn (Map String String) String $ -> (Map String String)
+            let
+                target $ ascii-lowercase name
+                init $ assert-type ({}) (Map String String)
+              &map:fold-kv headers init $ fn (acc k v)
+                fn-type $ Fn (Map String String) String String $ -> (Map String String)
+                if
+                  = (ascii-lowercase k) target
+                  , acc $ assoc acc k v
+          :schema $ quote $ Fn (Map String String) String
+            -> $ Map String String
+        'header-set $ %{} 'CodeEntry
+          :doc "|Set a header case-insensitively in Map<String, String> using its lowercase canonical name."
+          :code $ quote $ defn header-set (headers name value)
+            fn-type $ Fn (Map String String) String String $ -> (Map String String)
+            let
+                cleaned $ header-remove headers name
+              assoc cleaned (ascii-lowercase name) value
+          :schema $ quote $ Fn (Map String String) String String
+            -> $ Map String String
+        'headers->map $ %{} 'CodeEntry
+          :doc "|Convert List<HttpHeader> into a case-normalized lowercase Map<String, String>."
+          :code $ quote $ defn headers->map (headers)
+            fn-type $ Fn (List HttpHeader)
+              -> $ Map String String
+            let
+                init $ assert-type ({}) (Map String String)
+              foldl headers init $ fn (acc h)
+                fn-type $ Fn (Map String String) HttpHeader $ -> (Map String String)
+                header-set acc (:name h) (:value h)
+          :schema $ quote $ Fn (List HttpHeader)
+            -> $ Map String String
+          :tests $ [] $ %{} 'TestEntry (:name |roundtrips-headers-list-and-map)
+            :code $ quote $ let
+                hs $ [] (HttpHeader :name |Content-Type :value |text/plain) (HttpHeader :name |X-Trace :value |abc)
+                m $ headers->map hs
+                back $ map->headers m
+              assert= (header-get m |content-type) (Some |text/plain)
+              assert= (header-get m |x-trace) (Some |abc)
+              assert= (&list:count back) 2
+              assert=
+                header-get (headers->map back) |x-trace
+                Some |abc
+        'headers-merge $ %{} 'CodeEntry
+          :doc "|Merge two header maps case-insensitively with overrides taking precedence."
+          :code $ quote $ defn headers-merge (base overrides)
+            fn-type $ Fn (Map String String) (Map String String)
+              -> $ Map String String
+            &map:fold-kv overrides base $ fn (acc k v)
+              fn-type $ Fn (Map String String) String String $ -> (Map String String)
+              header-set acc k v
+          :schema $ quote $ Fn (Map String String) (Map String String)
+            -> $ Map String String
+        'internal-error $ %{} 'CodeEntry
+          :doc "|Build a 500 Internal Server Error plain-text HttpResponse."
+          :code $ quote $ defn internal-error (message)
+            fn-type $ Fn String $ -> HttpResponse
+            error-response 500 message
+          :schema $ quote $ Fn String (-> HttpResponse)
+        'map->headers $ %{} 'CodeEntry
+          :doc "|Convert Map<String, String> into List<HttpHeader> with lowercase header names."
+          :code $ quote $ defn map->headers (headers)
+            fn-type $ Fn (Map String String)
+              -> $ List HttpHeader
+            let
+                init $ assert-type ([]) (List HttpHeader)
+              &map:fold-kv headers init $ fn (acc k v)
+                fn-type $ Fn (List HttpHeader) String String $ -> (List HttpHeader)
+                append acc $ HttpHeader :name (ascii-lowercase k) :value v
+          :schema $ quote $ Fn (Map String String)
+            -> $ List HttpHeader
+        'method->string $ %{} 'CodeEntry
+          :doc "|Format an HttpMethod into its standard HTTP method token string."
+          :code $ quote $ defn method->string (method)
+            fn-type $ Fn HttpMethod $ -> String
+            match method
+              (:get) |GET
+              (:head) |HEAD
+              (:post) |POST
+              (:put) |PUT
+              (:delete) |DELETE
+              (:connect) |CONNECT
+              (:options) |OPTIONS
+              (:trace) |TRACE
+              (:patch) |PATCH
+              (:other s) s
+          :schema $ quote $ Fn HttpMethod (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |formats-and-compares-methods)
+            :code $ quote $ do
+              assert=
+                method->string $ HttpMethod :get
+                , |GET
+              assert=
+                method->string $ HttpMethod :post
+                , |POST
+              assert=
+                method->string $ HttpMethod :other |PURGE
+                , |PURGE
+              assert=
+                method=? (HttpMethod :get) (HttpMethod :get)
+                , true
+              assert=
+                method=? (HttpMethod :get) (HttpMethod :post)
+                , false
+              assert=
+                method=? (HttpMethod :other |PURGE) (HttpMethod :other |purge)
+                , true
+              assert=
+                method=? (HttpMethod :get) (HttpMethod :other |GET)
+                , true
+        'method-not-allowed $ %{} 'CodeEntry
+          :doc "|Build a 405 Method Not Allowed HttpResponse with an Allow header."
+          :code $ quote $ defn method-not-allowed (allowed-methods)
+            fn-type $ Fn (List String) (-> HttpResponse)
+            let
+                allow-value $ join-string allowed-methods "|, "
+              with-headers (error-response 405 "|Method Not Allowed")
+                [] $ HttpHeader :name |allow :value allow-value
+          :schema $ quote $ Fn (List String) (-> HttpResponse)
+        'method=? $ %{} 'CodeEntry
+          :doc "|Compare two HttpMethod values case-insensitively."
+          :code $ quote $ defn method=? (a b)
+            fn-type $ Fn HttpMethod HttpMethod $ -> Bool
+            =
+              ascii-lowercase $ method->string a
+              ascii-lowercase $ method->string b
+          :schema $ quote $ Fn HttpMethod HttpMethod (-> Bool)
+        'no-content $ %{} 'CodeEntry
+          :doc "|Build a 204 No Content HttpResponse with an empty body."
+          :code $ quote $ defn no-content ()
+            fn-type $ Fn $ -> HttpResponse
+            let
+                empty-headers $ assert-type ([]) (List HttpHeader)
+              HttpResponse :status 204 :headers empty-headers :body $ HttpBody :empty
+          :schema $ quote $ Fn (-> HttpResponse)
+        'not-found $ %{} 'CodeEntry (:doc "|Build a 404 Not Found plain-text HttpResponse.")
+          :code $ quote $ defn not-found (message)
+            fn-type $ Fn String $ -> HttpResponse
+            error-response 404 message
+          :schema $ quote $ Fn String (-> HttpResponse)
+        'ok-edn $ %{} 'CodeEntry
+          :doc "|Build a 200 OK EDN HttpResponse from an EdnValue."
+          :code $ quote $ defn ok-edn (value)
+            fn-type $ Fn EdnValue $ -> HttpResponse
+            edn-response 200 $ edn:format value
+          :schema $ quote $ Fn EdnValue (-> HttpResponse)
+        'ok-json $ %{} 'CodeEntry
+          :doc "|Build a 200 OK JSON HttpResponse from a JsonValue."
+          :code $ quote $ defn ok-json (value)
+            fn-type $ Fn JsonValue $ -> HttpResponse
+            json-response 200 $ json:stringify value
+          :schema $ quote $ Fn JsonValue (-> HttpResponse)
+          :tests $ [] $ %{} 'TestEntry (:name |builds-ergonomic-http-responses)
+            :code $ quote $ let
+                txt $ ok-text |hello
+                jsn $ ok-json $ JsonValue :object
+                  {} $ |ok $ JsonValue :bool true
+                created $ created-json $ JsonValue :array
+                  [] $ JsonValue :number 1
+                edn $ ok-edn $ EdnValue :tag |ok
+                nc $ no-content
+                br $ bad-request "|invalid input"
+                nf $ not-found |missing
+                mna $ method-not-allowed $ [] |GET |HEAD
+                ie $ internal-error |boom
+              assert= (:status txt) 200
+              assert= (:body txt) (HttpBody :text |hello)
+              assert= (:status jsn) 200
+              assert= (:body jsn) (HttpBody :text "|{\"ok\":true}")
+              assert=
+                header-get
+                  headers->map $ :headers jsn
+                  , |content-type
+                Some "|application/json; charset=utf-8"
+              assert= (:status created) 201
+              assert= (:body created) (HttpBody :text |[1])
+              assert= (:status edn) 200
+              assert=
+                header-get
+                  headers->map $ :headers edn
+                  , |content-type
+                Some "|application/edn; charset=utf-8"
+              assert=
+                body->edn $ :body edn
+                Result :ok $ EdnValue :tag |ok
+              assert= (:status nc) 204
+              assert= (:body nc) (HttpBody :empty)
+              assert= (:status br) 400
+              assert= (:body br) (HttpBody :text "|invalid input")
+              assert= (:status nf) 404
+              assert= (:body nf) (HttpBody :text |missing)
+              assert= (:status mna) 405
+              assert=
+                header-get
+                  headers->map $ :headers mna
+                  , |allow
+                Some "|GET, HEAD"
+              assert= (:status ie) 500
+              assert= (:body ie) (HttpBody :text |boom)
+        'ok-text $ %{} 'CodeEntry (:doc "|Build a 200 OK plain-text HttpResponse.")
+          :code $ quote $ defn ok-text (body)
+            fn-type $ Fn String $ -> HttpResponse
+            text-response 200 body
+          :schema $ quote $ Fn String (-> HttpResponse)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns http.message $ :require
+          http.router :refer $ RouteMatch ascii-lowercase match-route text-response json-response error-response with-headers
+          http.url :refer $ split-path-query parse-query
     'http.router $ %{} 'FileEntry
       :defs $ {}
         'RouteMatch $ %{} 'CodeEntry
