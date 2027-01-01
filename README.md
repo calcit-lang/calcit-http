@@ -2,7 +2,7 @@
 
 > Rust HTTP library for Calcit runtime and portable Static Core HTTP URL/routing/message layers (`http.url`, `http.router`, `http.message`) for WASI `--world http` and Native servers.
 
-在 <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit-http" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
+在 <a href="https://viewer.calcit-lang.org/?repo=calcit-lang/calcit-http" target="_blank" rel="noopener noreferrer">Calcit Viewer</a> 中在线浏览 `calcit.cirru` 源码。
 
 使用者注意：当前源码面向 Calcit **0.78.0**（`deps.cirru` 声明），提供 100% 纯 Static Core 的 `http.url`、`http.router` 与 `http.message` 命名空间，可直接用于 `calcit wasi --world http` 微服务以及原生 `calcit-http` 服务。历史正式版 **0.5.1** 配对 Calcit **0.76.1**，**0.5.0** 配对 Calcit **0.74.4**，**0.4.21** 配对 Calcit **0.66.0**，正式版 **0.4.20** 配对 Calcit **0.66.0-rc.1**，正式版 **0.4.19** 配对 Calcit **0.65.0-rc.1**，正式版 **0.4.18** 配对 Calcit **0.64.0**，正式版 **0.4.17** 配对 Calcit **0.63.0**，正式版 **0.4.16** 配对 Calcit **0.62.0**，**0.4.15** 配对预发布 Calcit **0.62.0-alpha.4**，正式版 **0.4.14** 配对 Calcit **0.61.0**，正式版 **0.4.13** 配对 Calcit **0.60.1**，**0.4.12** 配对 Calcit **0.58.2**，**0.4.11** 配对 Calcit **0.58.1**，正式版 **0.4.10** 配对 Calcit **0.58.0**，**0.4.9** 配对 Calcit **0.57.0**，**0.4.8** 配对 Calcit **0.53.0**，**0.4.7** 配对 Calcit **0.52.0**，**0.4.6** 配对 Calcit **0.49.0**，**0.4.5** 配对 Calcit **0.47.1**，**0.4.4** 配对 Calcit **0.46.0**；**0.4.3** 配对 Calcit **0.45.1**。需要具名请求和响应时可使用 `serve-http-typed!`。已有的 `serve-http!` Map 回调仍可直接使用，回调可以保留自己声明的响应值类型。两者都用 `Option :none` 选择默认配置，或用 `Option :some` 包装配置 Map。升级时须重新构建目标架构动态库并重启原生进程。使用 Calcit 0.37.0 的项目可继续锁定 **0.4.0**。
 
@@ -40,7 +40,6 @@ The callback should return a response map with:
 let
     typed-server-task $ http.core/serve-http-typed! (Option :none)
       fn (request)
-        fn-type $ Fn http.core/Request $ -> http.core/Response
         http.core/Response :code 200 :headers ({}) :body $ :path request
   typed-server-task.cancel-with! :shutdown
 ```
@@ -71,28 +70,28 @@ the returned task capability, and requires the Calcit host to exit cleanly.
 ```cirru
 ns app.wasi-handler $ :require $ http.message :refer (Route RouteContext handle-routes ok-json created-json bad-request body->json)
 
-defn handle-request (req)
-  fn-type $ Fn HttpRequest $ -> HttpResponse
-  let
-      routes $ []
-        Route :method (HttpMethod :get) :pattern |/users/:id :handler $ fn (ctx)
-          fn-type $ Fn RouteContext $ -> HttpResponse
-          let
-              uid $ match
-                get
-                  :params $ :match ctx
-                  , |id
-                (:some v) v
-                (:none) |
-            ok-json $ JsonValue :object $ {}
-              |id $ JsonValue :string uid
-        Route :method (HttpMethod :post) :pattern |/users/:id :handler $ fn (ctx)
-          fn-type $ Fn RouteContext $ -> HttpResponse
-          match
-            body->json $ :body $ :request ctx
-            (:ok payload) (created-json payload)
-            (:err msg) (bad-request msg)
-    handle-routes routes req
+let
+    handle-request $ the (Fn HttpRequest $ -> HttpResponse)
+      fn (req)
+        let
+            routes $ []
+              Route :method (HttpMethod :get) :pattern |/users/:id :handler $ fn (ctx)
+                let
+                    uid $ match
+                      get
+                        :params $ :match ctx
+                        , |id
+                      (:some v) v
+                      (:none) |
+                  ok-json $ JsonValue :object $ {}
+                    |id $ JsonValue :string uid
+              Route :method (HttpMethod :post) :pattern |/users/:id :handler $ fn (ctx)
+                match
+                  body->json $ :body $ :request ctx
+                  (:ok payload) (created-json payload)
+                  (:err msg) (bad-request msg)
+          handle-routes routes req
+  , handle-request
 ```
 
 ### 共享 FFI 基础层 / Shared FFI foundation
