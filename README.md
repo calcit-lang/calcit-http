@@ -71,7 +71,8 @@ the returned task capability, and requires the Calcit host to exit cleanly.
 ns app.wasi-handler $ :require $ http.message :refer (Route RouteContext handle-routes ok-json created-json bad-request body->json)
 
 let
-    handle-request $ the (Fn HttpRequest $ -> HttpResponse)
+    handle-request $ the
+      Fn HttpRequest $ -> HttpResponse
       fn (req)
         let
             routes $ []
